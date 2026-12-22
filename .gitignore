@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment variables (never commit API keys!)
+.env
+.env.local
+.env.*.local
+
+# OS / IDE
+.DS_Store
+__MACOSX/
+*.pem
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+
+# Raw case files (optional: keep raw data out of repo or ignore macOS junk)
+Archivo/__MACOSX/
+Archivo/._*
+Prueba_RappiMakers_2026_Intern.pdf
