@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bot,
   Cpu,
+  PanelRightClose,
   Send,
   Sparkles,
   User,
@@ -18,6 +19,7 @@ interface SemanticChatPanelProps {
   queuedPrompt: string | null;
   onConsumeQueuedPrompt: () => void;
   onApplyAction: (action: DashboardFilterAction) => void;
+  onCollapse?: () => void;
 }
 
 const STARTER_PROMPTS = [
@@ -115,6 +117,7 @@ export function SemanticChatPanel({
   queuedPrompt,
   onConsumeQueuedPrompt,
   onApplyAction,
+  onCollapse,
 }: SemanticChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -251,34 +254,44 @@ export function SemanticChatPanel({
             </div>
             <div>
               <h2 className="text-sm font-bold text-white">RappiOps AI</h2>
-              <p className="text-[11px] text-slate-400">
-                Chatbot Semántico Grounded
-              </p>
             </div>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
-              geminiStatus.configured
-                ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
-                : "border-sky-500/35 bg-sky-500/10 text-sky-300"
-            }`}
-            title={
-              geminiStatus.configured
-                ? `Conectado a ${geminiStatus.model} con contexto determinístico verificado`
-                : "Modo determinístico local activo (configura GEMINI_API_KEY para potenciar con Gemini 2.5 Flash)"
-            }
-          >
-            {geminiStatus.configured ? (
-              <>
-                <Sparkles className="h-3 w-3" /> {geminiStatus.model}
-              </>
-            ) : (
-              <>
-                <Cpu className="h-3 w-3" /> Semántico Local
-              </>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
+                geminiStatus.configured
+                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                  : "border-sky-500/35 bg-sky-500/10 text-sky-300"
+              }`}
+              title={
+                geminiStatus.configured
+                  ? `Conectado a ${geminiStatus.model} con contexto determinístico verificado`
+                  : "Modo determinístico local activo"
+              }
+            >
+              {geminiStatus.configured ? (
+                <>
+                  <Sparkles className="h-3 w-3" /> {geminiStatus.model}
+                </>
+              ) : (
+                <>
+                  <Cpu className="h-3 w-3" /> Semántico Local
+                </>
+              )}
+            </span>
+
+            {onCollapse && (
+              <button
+                type="button"
+                onClick={onCollapse}
+                title="Encoger chat"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 text-slate-300 transition hover:border-slate-500 hover:text-white cursor-pointer"
+              >
+                <PanelRightClose className="h-3.5 w-3.5" />
+              </button>
             )}
-          </span>
+          </div>
         </div>
 
         {/* Context Awareness Pill */}

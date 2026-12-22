@@ -3,8 +3,11 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Bot,
   Calendar,
   Clock,
+  PanelRightClose,
+  PanelRightOpen,
   RotateCcw,
   Zap,
 } from "lucide-react";
@@ -47,6 +50,7 @@ export function DashboardClient({
   const [showBaseline, setShowBaseline] = useState<boolean>(true);
   const [activeIncidentId, setActiveIncidentId] = useState<string | null>(null);
   const [queuedPrompt, setQueuedPrompt] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState<boolean>(true);
 
   const activeDay = useMemo(
     () =>
@@ -142,17 +146,9 @@ export function DashboardClient({
               R
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">
-                  Rappi Pulse · Store Availability
-                </h1>
-                <span className="hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 sm:inline-flex">
-                  SignalFx · 67,141 pts (10s)
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                {summary.metadata.metricName} · 01–11 Feb 2026 ({summary.metadata.timezone})
-              </p>
+              <h1 className="text-base font-bold tracking-tight text-white">
+                Rappi Pulse · Store Availability
+              </h1>
             </div>
           </div>
 
@@ -172,12 +168,37 @@ export function DashboardClient({
               <Zap className="h-3.5 w-3.5" />
               Incidente P1 (-55.6%)
             </button>
+            <button
+              onClick={() => setChatOpen((open) => !open)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                chatOpen
+                  ? "border-[#ff441f]/50 bg-[#ff441f]/15 text-[#ff6b4a] hover:bg-[#ff441f]/25"
+                  : "border-slate-700 bg-slate-800 text-slate-100 hover:border-[#ff441f]/60"
+              }`}
+              title={chatOpen ? "Ocultar panel de chat" : "Abrir RappiOps AI"}
+            >
+              {chatOpen ? (
+                <>
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                  Ocultar IA
+                </>
+              ) : (
+                <>
+                  <PanelRightOpen className="h-3.5 w-3.5 text-[#ff6b4a]" />
+                  RappiOps AI
+                </>
+              )}
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Layout: Dashboard Left (flex-1) + Sticky Chatbot Right */}
-      <div className="mx-auto grid max-w-[1680px] grid-cols-1 gap-5 px-4 py-5 sm:px-6 xl:grid-cols-[minmax(0,1fr)_410px]">
+      {/* Main Layout: Responsive Dashboard Left + Collapsible Sticky Chatbot Right */}
+      <div
+        className={`mx-auto grid max-w-[1680px] grid-cols-1 gap-5 px-4 py-5 sm:px-6 transition-all duration-300 ${
+          chatOpen ? "xl:grid-cols-[minmax(0,1fr)_410px]" : "xl:grid-cols-1"
+        }`}
+      >
         {/* Left: Dashboard Column */}
         <main className="space-y-5 min-w-0">
           {/* Interactive Filter Bar */}
@@ -308,21 +329,38 @@ export function DashboardClient({
             etlAudit={summary.etlAudit}
             onInspectIncident={handleInspectIncident}
             onInspectGap={handleInspectGap}
-            onAskAi={(prompt) => setQueuedPrompt(prompt)}
+            onAskAi={(prompt) => {
+              setChatOpen(true);
+              setQueuedPrompt(prompt);
+            }}
           />
         </main>
 
-        {/* Right: Sticky Grounded Semantic Chatbot */}
-        <div className="xl:sticky xl:top-[4.5rem] xl:self-start">
-          <SemanticChatPanel
-            selectedDate={selectedDate}
-            hourRange={hourRange}
-            queuedPrompt={queuedPrompt}
-            onConsumeQueuedPrompt={() => setQueuedPrompt(null)}
-            onApplyAction={handleApplyChatAction}
-          />
-        </div>
+        {/* Right: Collapsible Sticky Semantic Chatbot */}
+        {chatOpen && (
+          <div className="xl:sticky xl:top-[4.5rem] xl:self-start">
+            <SemanticChatPanel
+              selectedDate={selectedDate}
+              hourRange={hourRange}
+              queuedPrompt={queuedPrompt}
+              onConsumeQueuedPrompt={() => setQueuedPrompt(null)}
+              onApplyAction={handleApplyChatAction}
+              onCollapse={() => setChatOpen(false)}
+            />
+          </div>
+        )}
       </div>
+
+      {/* Floating Re-open Button when Chat is Collapsed */}
+      {!chatOpen && (
+        <button
+          onClick={() => setChatOpen(true)}
+          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-[#ff441f] px-4 py-3 text-xs font-bold text-white shadow-2xl shadow-[#ff441f]/40 transition hover:scale-105 hover:bg-[#e63b19] cursor-pointer"
+        >
+          <Bot className="h-4 w-4" />
+          Abrir RappiOps AI
+        </button>
+      )}
     </div>
   );
 }
