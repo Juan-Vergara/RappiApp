@@ -1,5 +1,7 @@
 # Rappi Pulse — AI-Powered Store Availability Dashboard
 
+**Demo en vivo (Vercel):** https://rappi-app-omega.vercel.app
+
 Aplicación web de observabilidad operativa y analítica conversacional construida para la prueba técnica **Rappi Engineering · AI Interns (2026)**.
 
 Transforma **201 archivos CSV de telemetría real de SignalFx** (`synthetic_monitoring_visible_stores`, muestreo cada 10 segundos del 1 al 11 de febrero de 2026, GMT-5) en un dashboard interactivo con detección automática de incidentes, mapa de calor operativo y un chatbot semántico grounded (**RappiOps AI**).
