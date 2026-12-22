@@ -76,7 +76,7 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
       return s;
     };
     candidates.sort((a, b) => score(b) - score(a));
-    return candidates.slice(0, 4);
+    return candidates.slice(0, 6);
   } catch {
     return [];
   }
@@ -118,7 +118,7 @@ async function callGemini(
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(9000),
+    signal: AbortSignal.timeout(7000),
     body: JSON.stringify({
       systemInstruction: {
         parts: [{ text: SYSTEM_PROMPT }],
@@ -205,22 +205,17 @@ export async function POST(req: Request) {
     const llmErrors: string[] = [];
 
     if (apiKey) {
-      if (!cachedWorkingModel) {
-        const discovered = await discoverFlashModels(apiKey);
-        if (discovered.length > 0) {
-          cachedWorkingModel = discovered[0];
-        }
-      }
+      const discovered = await discoverFlashModels(apiKey);
       const modelsToTry = Array.from(
         new Set(
           [
             cachedWorkingModel,
-            "gemini-flash-latest",
-            "gemini-3.8-flash",
-            "gemini-3.5-flash",
+            ...discovered,
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
           ].filter((m): m is string => Boolean(m))
         )
-      ).slice(0, 3);
+      ).slice(0, 5);
 
       for (const model of modelsToTry) {
         try {
