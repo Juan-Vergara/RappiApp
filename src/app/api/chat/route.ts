@@ -57,18 +57,26 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
           m.name.toLowerCase().includes("flash") &&
           !m.name.toLowerCase().includes("audio") &&
           !m.name.toLowerCase().includes("image") &&
-          !m.name.toLowerCase().includes("tts")
+          !m.name.toLowerCase().includes("tts") &&
+          !m.name.toLowerCase().includes("omni") &&
+          !m.name.toLowerCase().includes("live") &&
+          !m.name.toLowerCase().includes("robotics") &&
+          !m.name.toLowerCase().includes("computer-use")
       )
       .map((m) => m.name!.replace(/^models\//, ""));
 
-    // Prefer newest version numbers first, non-lite before lite
-    candidates.sort((a, b) => {
-      const aLite = a.includes("lite") ? 1 : 0;
-      const bLite = b.includes("lite") ? 1 : 0;
-      if (aLite !== bLite) return aLite - bLite;
-      return b.localeCompare(a);
-    });
-    return candidates.slice(0, 5);
+    // Rank: prefer stable/standard flash versions (e.g. gemini-3.8-flash, gemini-3.5-flash, gemini-flash-latest)
+    const score = (name: string) => {
+      let s = 0;
+      if (name === "gemini-flash-latest") s += 500;
+      const ver = name.match(/gemini-(\d+(?:\.\d+)?)-flash/);
+      if (ver) s += 400 + parseFloat(ver[1]) * 10;
+      if (!name.includes("preview") && !name.includes("exp")) s += 50;
+      if (name.includes("lite")) s -= 15;
+      return s;
+    };
+    candidates.sort((a, b) => score(b) - score(a));
+    return candidates.slice(0, 4);
   } catch {
     return [];
   }
@@ -110,6 +118,7 @@ async function callGemini(
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(9000),
     body: JSON.stringify({
       systemInstruction: {
         parts: [{ text: SYSTEM_PROMPT }],
@@ -117,7 +126,7 @@ async function callGemini(
       contents,
       generationConfig: {
         temperature: 0.2,
-        maxOutputTokens: 1024,
+        maxOutputTokens: 900,
       },
     }),
   });
@@ -159,9 +168,10 @@ async function callGemini(
 
 export async function GET() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (apiKey && !cachedWorkingModel) {
-    const discovered = await discoverFlashModels(apiKey);
-    if (discovered.length > 0) {
+  let discovered: string[] = [];
+  if (apiKey) {
+    discovered = await discoverFlashModels(apiKey);
+    if (!cachedWorkingModel && discovered.length > 0) {
       cachedWorkingModel = discovered[0];
     }
   }
@@ -170,6 +180,7 @@ export async function GET() {
   return NextResponse.json({
     geminiConfigured: Boolean(apiKey),
     model,
+    availableFlashModels: discovered,
   });
 }
 
@@ -194,56 +205,45 @@ export async function POST(req: Request) {
     const llmErrors: string[] = [];
 
     if (apiKey) {
-      const envModel = process.env.GEMINI_MODEL?.trim();
-      const baseCandidates = [
-        cachedWorkingModel,
-        "gemini-flash-latest",
-        "gemini-3.8-flash",
-        "gemini-3.5-flash",
-        envModel,
-      ].filter((m): m is string => Boolean(m));
-
-      let modelsToTry = Array.from(new Set(baseCandidates));
-
-      // First try cached/known candidates; if all fail, dynamically discover from API
-      const tryModels = async (list: string[]) => {
-        for (const model of list) {
-          try {
-            const answer = await callGemini(
-              apiKey,
-              model,
-              message,
-              body.history ?? [],
-              groundingJson
-            );
-            cachedWorkingModel = model;
-            return { answer, model };
-          } catch (err) {
-            const reason = err instanceof Error ? err.message : "UNKNOWN_ERROR";
-            llmErrors.push(`${model}=${reason}`);
-            console.error(`[RappiOps AI] Failed with ${model}:`, reason);
-          }
-        }
-        return null;
-      };
-
-      let result = await tryModels(modelsToTry);
-      if (!result) {
+      if (!cachedWorkingModel) {
         const discovered = await discoverFlashModels(apiKey);
-        const remaining = discovered.filter((m) => !modelsToTry.includes(m));
-        if (remaining.length > 0) {
-          result = await tryModels(remaining);
+        if (discovered.length > 0) {
+          cachedWorkingModel = discovered[0];
         }
       }
+      const modelsToTry = Array.from(
+        new Set(
+          [
+            cachedWorkingModel,
+            "gemini-flash-latest",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash",
+          ].filter((m): m is string => Boolean(m))
+        )
+      ).slice(0, 3);
 
-      if (result) {
-        return NextResponse.json({
-          answer: result.answer,
-          engine: "gemini",
-          model: result.model,
-          toolsUsed: [...toolsUsed, `llm:${result.model}`],
-          action: suggestedAction,
-        });
+      for (const model of modelsToTry) {
+        try {
+          const answer = await callGemini(
+            apiKey,
+            model,
+            message,
+            body.history ?? [],
+            groundingJson
+          );
+          cachedWorkingModel = model;
+          return NextResponse.json({
+            answer,
+            engine: "gemini",
+            model,
+            toolsUsed: [...toolsUsed, `llm:${model}`],
+            action: suggestedAction,
+          });
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : "UNKNOWN_ERROR";
+          llmErrors.push(`${model}=${reason}`);
+          console.error(`[RappiOps AI] Failed with ${model}:`, reason);
+        }
       }
     }
 
