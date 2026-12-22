@@ -127,7 +127,6 @@ async function callGemini(
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: 900,
-        thinkingConfig: { thinkingBudget: 0 },
       },
     }),
   });
