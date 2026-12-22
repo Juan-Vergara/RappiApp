@@ -5,6 +5,7 @@ import {
 } from "@/lib/analytics-engine";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 interface IncomingMessage {
   role: "user" | "assistant";
@@ -41,10 +42,13 @@ async function callGemini(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const recentHistory = history.slice(-4).map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
-  }));
+  const recentHistory = history
+    .slice(-4)
+    .filter((m) => m.content && m.content.trim().length > 0)
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
 
   const contents = [
     ...recentHistory,
@@ -60,6 +64,16 @@ async function callGemini(
     },
   ];
 
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens: 1024,
+  };
+
+  // Disable extended thinking on 2.5 models for instant sub-2s dashboard chat responses
+  if (model.includes("2.5")) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -68,31 +82,41 @@ async function callGemini(
         parts: [{ text: SYSTEM_PROMPT }],
       },
       contents,
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 700,
-      },
+      generationConfig,
     }),
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 200)}`);
+    let errMsg = `HTTP_${res.status}`;
+    try {
+      const errJson = (await res.json()) as {
+        error?: { message?: string; status?: string };
+      };
+      if (errJson.error?.status || errJson.error?.message) {
+        errMsg = `HTTP_${res.status}:${errJson.error.status ?? ""}:${(
+          errJson.error.message ?? ""
+        ).slice(0, 120)}`;
+      }
+    } catch {
+      // ignore parse failure
+    }
+    throw new Error(errMsg);
   }
 
   const data = (await res.json()) as {
     candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     }>;
   };
 
   const text = data.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? "")
+    ?.filter((p) => !p.thought && typeof p.text === "string")
+    .map((p) => p.text ?? "")
     .join("")
     .trim();
 
   if (!text) {
-    throw new Error("Empty response from Gemini API");
+    throw new Error("EMPTY_CANDIDATE_TEXT");
   }
   return text;
 }
@@ -125,11 +149,15 @@ export async function POST(req: Request) {
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    const llmErrors: string[] = [];
 
     if (apiKey) {
-      const modelsToTry = [primaryModel, "gemini-2.0-flash"].filter(
-        (m, idx, arr) => arr.indexOf(m) === idx
-      );
+      const modelsToTry = [
+        primaryModel,
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+      ].filter((m, idx, arr) => arr.indexOf(m) === idx);
+
       for (const model of modelsToTry) {
         try {
           const answer = await callGemini(
@@ -147,7 +175,9 @@ export async function POST(req: Request) {
             action: suggestedAction,
           });
         } catch (err) {
-          console.error(`[RappiOps AI] Failed with ${model}:`, err);
+          const reason = err instanceof Error ? err.message : "UNKNOWN_ERROR";
+          llmErrors.push(`${model}=${reason}`);
+          console.error(`[RappiOps AI] Failed with ${model}:`, reason);
         }
       }
     }
@@ -159,6 +189,7 @@ export async function POST(req: Request) {
       engine: "semantic-local",
       toolsUsed: fallback.toolsUsed,
       action: fallback.action ?? suggestedAction,
+      fallbackDiagnostic: llmErrors.length > 0 ? llmErrors : undefined,
     });
   } catch (err) {
     console.error("[RappiOps AI] Request error:", err);
