@@ -21,7 +21,9 @@ __MACOSX/
 *.tsbuildinfo
 next-env.d.ts
 
-# Raw case files (optional: keep raw data out of repo or ignore macOS junk)
+# Raw case files & local presentations
 Archivo/__MACOSX/
 Archivo/._*
 Prueba_RappiMakers_2026_Intern.pdf
+*.pptx
+~$*
