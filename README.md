@@ -25,7 +25,6 @@ src/data/
    │
    ▼  Next.js App Router + TypeScript + Tailwind CSS + Recharts
    ├─ Dashboard Interactivo (/)
-   ├─ Presentación Interactiva + Exportable a PDF (/slides)
    └─ API Serverless (/api/chat)
         ├─ Contexto Determinístico Grounded (src/lib/analytics-engine.ts)
         ├─ Modo Principal: Gemini 2.5 Flash (GEMINI_API_KEY solo server-side)
@@ -81,7 +80,6 @@ npm run dev
 npm run build && npm start
 ```
 - **Dashboard:** `http://localhost:3000`
-- **Presentación IA (exportable a PDF):** `http://localhost:3000/slides`
 
 ---
 

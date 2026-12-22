@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
   Calendar,
   Clock,
-  Presentation,
   RotateCcw,
   Zap,
 } from "lucide-react";
@@ -174,14 +172,6 @@ export function DashboardClient({
               <Zap className="h-3.5 w-3.5" />
               Incidente P1 (-55.6%)
             </button>
-
-            <Link
-              href="/slides"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:border-[#ff441f]/60 hover:bg-slate-800"
-            >
-              <Presentation className="h-3.5 w-3.5 text-[#ff6b4a]" />
-              Presentación IA
-            </Link>
           </div>
         </div>
       </header>
