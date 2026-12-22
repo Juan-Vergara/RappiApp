@@ -118,7 +118,7 @@ async function callGemini(
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(7000),
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
       systemInstruction: {
         parts: [{ text: SYSTEM_PROMPT }],
@@ -127,6 +127,7 @@ async function callGemini(
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: 900,
+        thinkingConfig: { thinkingBudget: 0 },
       },
     }),
   });
@@ -206,39 +207,51 @@ export async function POST(req: Request) {
 
     if (apiKey) {
       const discovered = await discoverFlashModels(apiKey);
-      const modelsToTry = Array.from(
+      const liteCandidate =
+        discovered.find((m) => m.includes("lite")) || "gemini-flash-lite-latest";
+      const fastPool = Array.from(
         new Set(
           [
             cachedWorkingModel,
-            ...discovered,
-            "gemini-3.7-flash",
-            "gemini-3.6-flash",
+            liteCandidate,
+            "gemini-flash-latest",
+            "gemini-3.8-flash",
           ].filter((m): m is string => Boolean(m))
         )
-      ).slice(0, 5);
+      ).slice(0, 3);
 
-      for (const model of modelsToTry) {
-        try {
-          const answer = await callGemini(
-            apiKey,
-            model,
-            message,
-            body.history ?? [],
-            groundingJson
-          );
-          cachedWorkingModel = model;
-          return NextResponse.json({
-            answer,
-            engine: "gemini",
-            model,
-            toolsUsed: [...toolsUsed, `llm:${model}`],
-            action: suggestedAction,
-          });
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : "UNKNOWN_ERROR";
-          llmErrors.push(`${model}=${reason}`);
-          console.error(`[RappiOps AI] Failed with ${model}:`, reason);
-        }
+      // Hedged parallel requests (Jeff Dean's "Tail at Scale"): first healthy Gemini model wins!
+      try {
+        const winner = await Promise.any(
+          fastPool.map(async (model) => {
+            try {
+              const answer = await callGemini(
+                apiKey,
+                model,
+                message,
+                body.history ?? [],
+                groundingJson
+              );
+              return { answer, model };
+            } catch (err) {
+              const reason =
+                err instanceof Error ? err.message : "UNKNOWN_ERROR";
+              llmErrors.push(`${model}=${reason}`);
+              throw err;
+            }
+          })
+        );
+
+        cachedWorkingModel = winner.model;
+        return NextResponse.json({
+          answer: winner.answer,
+          engine: "gemini",
+          model: winner.model,
+          toolsUsed: [...toolsUsed, `llm:${winner.model}`],
+          action: suggestedAction,
+        });
+      } catch {
+        console.error("[RappiOps AI] All hedged Gemini candidates failed:", llmErrors);
       }
     }
 
